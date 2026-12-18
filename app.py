@@ -61,7 +61,11 @@ def load_raw(cfg: dict) -> pd.DataFrame:
         import requests
 
         url = str(cfg["csv_url"]).strip()
-        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get(url, timeout=30, headers=headers)
+        if r.status_code != 200 and "/pub" in url and "gid=" not in url:
+            sep = "&" if "?" in url else "?"
+            r = requests.get(f"{url}{sep}gid=0&single=true", timeout=30, headers=headers)
         if r.status_code != 200:
             raise RuntimeError(
                 f"Google returned HTTP {r.status_code} for the CSV link. Open the link in your "
