@@ -2,10 +2,8 @@ import re
 from datetime import date, timedelta
 
 import altair as alt
-import gspread
 import pandas as pd
 import streamlit as st
-from google.oauth2.service_account import Credentials
 
 st.set_page_config(page_title="Study Dashboard", page_icon="📚", layout="wide")
 
@@ -52,6 +50,9 @@ def load_raw() -> pd.DataFrame:
         df.columns = [norm(c) for c in df.columns]
     else:
         # Mode B: private sheet read through a free service account
+        import gspread
+        from google.oauth2.service_account import Credentials
+
         creds = Credentials.from_service_account_info(
             dict(st.secrets["gcp_service_account"]), scopes=SCOPES
         )
