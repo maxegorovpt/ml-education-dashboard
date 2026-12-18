@@ -1,3 +1,4 @@
+import io
 import re
 from datetime import date, timedelta
 
@@ -41,12 +42,39 @@ def to_hours(value, numeric_unit: str):
     return v / 60 if numeric_unit == "minutes" else v
 
 
+def get_cfg() -> dict:
+    """Reads [sheet] from secrets (or a bare csv_url). Returns {} if nothing is found."""
+    try:
+        if "sheet" in st.secrets:
+            return dict(st.secrets["sheet"])
+        if "csv_url" in st.secrets:
+            return {"csv_url": st.secrets["csv_url"]}
+    except Exception:
+        pass
+    return {}
+
+
 @st.cache_data(ttl=300, show_spinner="Loading data from Google Sheets...")
-def load_raw() -> pd.DataFrame:
-    cfg = st.secrets["sheet"]
+def load_raw(cfg: dict) -> pd.DataFrame:
     if "csv_url" in cfg:
         # Mode A: sheet published to the web as CSV (no Google Cloud needed)
-        df = pd.read_csv(cfg["csv_url"], dtype=str, keep_default_na=False)
+        import requests
+
+        url = str(cfg["csv_url"]).strip()
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 200:
+            raise RuntimeError(
+                f"Google returned HTTP {r.status_code} for the CSV link. Open the link in your "
+                "browser: it should download a .csv file. If it does not, re-publish the tab as "
+                "CSV (File -> Share -> Publish to web) and use the new link."
+            )
+        if r.text.lstrip().lower().startswith("<"):
+            raise RuntimeError(
+                "The link returned a web page, not CSV. Publish a single tab (not 'Entire "
+                "document') with format 'Comma-separated values (.csv)'."
+            )
+        r.encoding = "utf-8"
+        df = pd.read_csv(io.StringIO(r.text), dtype=str, keep_default_na=False)
         df.columns = [norm(c) for c in df.columns]
     else:
         # Mode B: private sheet read through a free service account
@@ -91,8 +119,24 @@ def streak(active_days: set, today: date) -> int:
 
 
 # ---------- load ----------
+cfg = get_cfg()
+if not cfg:
+    try:
+        seen = list(st.secrets.keys())
+    except Exception:
+        seen = []
+    st.warning(
+        "No `[sheet]` secret found. In Streamlit Cloud open this app's Settings -> Secrets, "
+        "paste the `[sheet]` block, click Save, then Reboot app."
+    )
+    st.caption(f"Secret names this app can see: {seen if seen else 'none'}")
+    url = st.text_input("Temporary workaround: paste your published CSV link here (not saved)")
+    if not url:
+        st.stop()
+    cfg = {"csv_url": url.strip()}
+
 try:
-    data = prepare(load_raw())
+    data = prepare(load_raw(cfg))
 except Exception as e:
     st.error(f"Could not load data: {e}")
     st.stop()
