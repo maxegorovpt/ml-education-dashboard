@@ -1,3 +1,5 @@
-streamlit
-pandas
-altair
+streamlit>=1.40
+pandas>=2.0
+altair>=5.0
+gspread>=6.0
+google-auth>=2.0
