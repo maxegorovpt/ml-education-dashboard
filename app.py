@@ -15,8 +15,7 @@ WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # ---------- sidebar settings ----------
 with st.sidebar:
     st.header("Settings")
-    dur_unit = st.radio("Numeric `duration` is in", ["minutes", "hours"], horizontal=True)
-    tgt_unit = st.radio("Numeric targets are in", ["hours", "minutes"], horizontal=True)
+    dur_unit = tgt_unit = "hours"  # all numeric values in the sheet are hours
     dayfirst = st.checkbox("Dates are DD/MM/YYYY", value=True)
     if st.button("🔄 Refresh data now", type="primary", use_container_width=True):
         st.cache_data.clear()
@@ -185,9 +184,12 @@ try:
 except Exception:
     dark = st.get_option("theme.base") != "light"
 FG = "#e8e8e8" if dark else "#222222"
-TEAL, PINK, ORANGE, MUTED = "#41a592", "#c76d8a", "#e09f4c", "#8d9b97"
-PALETTE = ["#4a8a7d", "#c76d8a", "#e09f4c", "#7a8fc7", "#41a592", "#b08ad6", "#d6c14a", "#5fb3d9", "#d98a5f", "#8c8c8c"]
-TOPIC_COLORS = {"Education Theory": "#4a8a7d", "Education Project": "#41a592", "Management": "#c76d8a", "Market Research": "#e09f4c"}
+if dark:
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#6a9bd1", "#a9bfd8", "#8693a3", "#d4676f", "106,155,209"
+    PALETTE = ["#6a9bd1", "#a9bfd8", "#8693a3", "#4f8f98", "#c3ccd6", "#9a86c4", "#c09a7a", "#7f9a7a", "#5b6b80", "#d9dee5"]
+else:
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#1f3a5f", "#5f86b3", "#8a97a8", "#b23a48", "31,58,95"
+    PALETTE = ["#1f3a5f", "#5f86b3", "#8a97a8", "#2f5d62", "#b8c3d0", "#5b5f97", "#8a5a44", "#6b7f5a", "#3a3a3a", "#9aa7b4"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -247,7 +249,7 @@ sprint_order = list(fd.groupby("sprint")["date"].min().sort_values().index)
 act_order = list(fd.groupby("activity")["hours"].sum().sort_values(ascending=False).index)
 act_scale = alt.Scale(domain=act_order, range=[PALETTE[i % len(PALETTE)] for i in range(len(act_order))])
 topics_all = sorted(fd["topic"].unique())
-topic_scale = alt.Scale(domain=topics_all, range=[TOPIC_COLORS.get(t, PALETTE[(i + 3) % len(PALETTE)]) for i, t in enumerate(topics_all)])
+topic_scale = alt.Scale(domain=topics_all, range=[PALETTE[i % len(PALETTE)] for i, t in enumerate(topics_all)])
 
 dd = daily_frame(fd)
 wkd = fd.groupby("week_start").agg(hours=("hours", "sum"), target=("weekly_target_h", "max"))
@@ -284,13 +286,30 @@ with tab_o:
     st.caption(f"Target met on {on_d} of {n_d} days ({on_d / n_d:.0%}) · 7-day average {fmt(dd['hours'].tail(7).mean())}" if n_d else "")
     dd["avg7"] = dd["hours"].rolling(7, min_periods=1).mean()
     bd = alt.Chart(dd).encode(x=alt.X("date:T", title=None))
-    dchart = (bd.mark_bar().encode(
-        y=alt.Y("hours:Q", axis=HAXIS), color=alt.condition("datum.hours >= datum.target", alt.value(TEAL), alt.value(MUTED)),
+    dchart = (bd.mark_line(color=PRIMARY, strokeWidth=2, point=alt.OverlayMarkDef(filled=True, size=50, color=PRIMARY)).encode(
+        y=alt.Y("hours:Q", axis=HAXIS),
         tooltip=["date:T", alt.Tooltip("hours:Q", format=".2f"), alt.Tooltip("target:Q", format=".1f")])
-        + bd.mark_line(color=PINK, strokeDash=[5, 3]).encode(y="target:Q")
-        + bd.mark_line(color=ORANGE, strokeWidth=2.5).encode(y="avg7:Q"))
+        + bd.mark_line(color=ACCENT, strokeDash=[5, 3]).encode(y="target:Q")
+        + bd.mark_line(color=SECOND, strokeWidth=2.5).encode(y="avg7:Q"))
     st.altair_chart(dchart.properties(height=260), use_container_width=True)
-    st.caption("Teal bars: target met · grey bars: below target · pink dashed: daily target · orange: 7-day average")
+    st.caption("Line with dots: daily hours · red dashed: daily target · light thick line: 7-day average")
+
+    # ---- click filters (selection made on the previous interaction) ----
+    def clicked(key, name, field):
+        try:
+            return {d[field] for d in st.session_state[key]["selection"].get(name, [])}
+        except Exception:
+            return set()
+
+    sel_w = clicked(f"wk{rk}", "wsel", "week_label") | clicked(f"ef{rk}", "esel", "week_label")
+    sel_s = clicked(f"sp{rk}", "ssel", "sprint")
+    f = fd
+    if sel_w:
+        f = f[f["week_label"].isin(sel_w)]
+    if sel_s:
+        f = f[f["sprint"].isin(sel_s)]
+    if f.empty:
+        f = fd
 
     # ---- weekly stacked by activity ----
     st.subheader(f"Weekly Study Hours vs {fmt(t_week)} Target" if t_week else "Weekly Study Hours")
@@ -309,9 +328,29 @@ with tab_o:
     lbl = alt.Chart(wk_tot).mark_text(dy=-8, fontWeight="bold", color=FG).encode(x=x, y="hours:Q", text="label:N")
     layers = bars + lbl
     if t_week:
-        layers += alt.Chart(pd.DataFrame({"y": [t_week]})).mark_rule(color=PINK, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
+        layers += alt.Chart(pd.DataFrame({"y": [t_week]})).mark_rule(color=ACCENT, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
     ev1 = st.altair_chart(layers.add_params(wsel).properties(height=300), use_container_width=True,
                           on_select="rerun", selection_mode="wsel", key=f"wk{rk}")
+
+    if sel_w or sel_s:
+        a, b = st.columns([5, 1])
+        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s)))
+        if b.button("Clear selection"):
+            st.session_state["reset"] += 1
+            st.rerun()
+
+    # ---- time of day ----
+    st.subheader("Time of Day Rhythm")
+    pod = f.assign(p=f["part_of_day"].str.strip().str.title()).groupby("p")["hours"].sum()
+    tot = max(f["hours"].sum(), 1e-9)
+    names = ["Morning", "Afternoon", "Evening", "Night"]
+    peak = max(names, key=lambda n: pod.get(n, 0))
+    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time)")
+    cards = "".join(
+        f'<div style="background:rgba({PRGB},{0.30 if n == peak else 0.15});border-radius:12px;padding:14px 16px">'
+        f'<div style="opacity:.7">{n}</div><div style="font:600 1.5rem monospace">{fmt(pod.get(n, 0))}</div>'
+        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>' for n in names)
+    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>', unsafe_allow_html=True)
 
     # ---- sprint + effort ----
     c1, c2 = st.columns([2, 3])
@@ -323,7 +362,7 @@ with tab_o:
         st.caption(f"Highest output: {best['sprint']} ({best['label']}) · click a bar to filter")
         ssel = alt.selection_point(name="ssel", fields=["sprint"])
         xs = alt.X("sprint:N", sort=sprint_order, title=None, axis=alt.Axis(labelAngle=0))
-        b2 = alt.Chart(sp).mark_bar(color="#4a8a7d", **ROUND).encode(
+        b2 = alt.Chart(sp).mark_bar(color=PRIMARY, **ROUND).encode(
             x=xs, y=alt.Y("hours:Q", axis=HAXIS), opacity=alt.condition(ssel, alt.value(1), alt.value(0.35)),
             tooltip=["sprint", "label"])
         l2 = alt.Chart(sp).mark_text(dy=-8, fontWeight="bold", color=FG).encode(x=xs, y="hours:Q", text="label:N")
@@ -336,29 +375,12 @@ with tab_o:
         st.caption(f"Overall average {fd['effort'].mean():.1f} / 10" + (f" · peak in {top['week_label']} ({top['effort']:.1f})" if top is not None else "") + " · click a bar to filter")
         esel = alt.selection_point(name="esel", fields=["week_label"])
         xe = alt.X("week_label:N", sort=week_order, title=None, axis=alt.Axis(labelAngle=0))
-        b3 = alt.Chart(ef).mark_bar(color=PINK, **ROUND).encode(
+        b3 = alt.Chart(ef).mark_bar(color=SECOND, **ROUND).encode(
             x=xe, y=alt.Y("effort:Q", title=None), opacity=alt.condition(esel, alt.value(1), alt.value(0.35)),
             tooltip=["week_label", alt.Tooltip("effort:Q", format=".1f")])
         l3 = alt.Chart(ef).mark_text(dy=-8, fontWeight="bold", color=FG).encode(x=xe, y="effort:Q", text=alt.Text("effort:Q", format=".1f"))
         ev3 = st.altair_chart((b3 + l3).add_params(esel).properties(height=260), use_container_width=True,
                               on_select="rerun", selection_mode="esel", key=f"ef{rk}")
-
-    # ---- apply click filters ----
-    sel_w = {d["week_label"] for d in ev1.selection.get("wsel", [])} | {d["week_label"] for d in ev3.selection.get("esel", [])}
-    sel_s = {d["sprint"] for d in ev2.selection.get("ssel", [])}
-    f = fd
-    if sel_w:
-        f = f[f["week_label"].isin(sel_w)]
-    if sel_s:
-        f = f[f["sprint"].isin(sel_s)]
-    if f.empty:
-        f = fd
-    if sel_w or sel_s:
-        a, b = st.columns([5, 1])
-        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s)))
-        if b.button("Clear selection"):
-            st.session_state["reset"] += 1
-            st.rerun()
 
     # ---- weekday average + topics ----
     r1, r2 = st.columns(2)
@@ -373,12 +395,12 @@ with tab_o:
                    f"weakest: {wd.loc[wd['hours'].idxmin(), 'weekday']} ({fmt(wd['hours'].min())}) · includes days with no study")
         xw = alt.X("weekday:N", sort=DAYS_FULL, title=None, axis=alt.Axis(labelAngle=-30))
         wb = alt.Chart(wd).mark_bar(**ROUND).encode(
-            x=xw, y=alt.Y("hours:Q", axis=HAXIS), color=alt.condition("datum.best", alt.value(TEAL), alt.value("#6f9c93")),
+            x=xw, y=alt.Y("hours:Q", axis=HAXIS), color=alt.condition("datum.best", alt.value(PRIMARY), alt.value(NEUTRAL)),
             tooltip=["weekday", "label"])
         wl = alt.Chart(wd).mark_text(dy=-8, fontWeight="bold", color=FG).encode(x=xw, y="hours:Q", text="label:N")
         wlay = wb + wl
         if t_day:
-            wlay += alt.Chart(pd.DataFrame({"y": [t_day]})).mark_rule(color=PINK, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
+            wlay += alt.Chart(pd.DataFrame({"y": [t_day]})).mark_rule(color=ACCENT, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
         st.altair_chart(wlay.properties(height=300), use_container_width=True)
     with r2:
         st.subheader("Hours by Topic")
@@ -390,19 +412,6 @@ with tab_o:
         tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("topic:N", scale=topic_scale, legend=None), tooltip=["topic", "label"])
         tt = alt.Chart(tp).mark_text(align="left", dx=4, color=FG).encode(y=yt, x="hours:Q", text="label:N")
         st.altair_chart((tb + tt).properties(height=max(200, 44 * len(tp))), use_container_width=True)
-
-    # ---- time of day ----
-    st.subheader("Time of Day Rhythm")
-    pod = f.assign(p=f["part_of_day"].str.strip().str.title()).groupby("p")["hours"].sum()
-    tot = max(f["hours"].sum(), 1e-9)
-    names = ["Morning", "Afternoon", "Evening", "Night"]
-    peak = max(names, key=lambda n: pod.get(n, 0))
-    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time)")
-    cards = "".join(
-        f'<div style="background:rgba(74,138,125,{0.30 if n == peak else 0.15});border-radius:12px;padding:14px 16px">'
-        f'<div style="opacity:.7">{n}</div><div style="font:600 1.5rem monospace">{fmt(pod.get(n, 0))}</div>'
-        f'<div style="color:#4a8a7d;font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>' for n in names)
-    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>', unsafe_allow_html=True)
 
 # =============== WEEKLY GRID (unchanged, all data) ===============
 with tab_g:
@@ -417,12 +426,12 @@ with tab_g:
             h = cell.get((w, i), 0.0)
             total += h
             if h > 0:
-                tds += (f'<td style="background:rgba(74,138,125,{0.15 + 0.65 * h / cap:.2f});border-radius:8px;'
+                tds += (f'<td style="background:rgba({PRGB},{0.15 + 0.65 * h / cap:.2f});border-radius:8px;'
                         f'padding:10px 4px;font-weight:600">{fmt(h)}</td>')
             else:
                 tds += '<td style="background:rgba(128,128,128,.12);border-radius:8px;padding:10px 4px;opacity:.6">–</td>'
         ok = t_week and total >= t_week
-        pill = "background:rgba(46,160,67,.28)" if ok else "background:rgba(128,128,128,.15)"
+        pill = f"background:rgba({PRGB},.45)" if ok else "background:rgba(128,128,128,.15)"
         rows += (f'<tr><td style="text-align:left;font-weight:700">{wlabel(w)}</td>{tds}'
                  f'<td><span style="{pill};border-radius:8px;padding:5px 10px;font-weight:600">{fmt(total)}</span></td></tr>')
     head_cells = "".join(f'<th style="opacity:.6;font-weight:600">{d}</th>' for d in ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"])
