@@ -573,8 +573,10 @@ with tab_s:
 
 
 # =============== JOB HUNTING ===============
-STAGES = ["Applied", "Screening", "Interview", "Test task", "Final", "Offer"]  # edit to match your sheet
+STAGES = ["Applied", "Screening HR", "Tech Interview", "Manager Interview", "Final", "Offer"]  # earliest -> latest
 STAGE_RANK = {s.lower(): i for i, s in enumerate(STAGES)}
+STAGE_CANON = {s.lower(): s for s in STAGES}
+INTERVIEW = STAGE_RANK["tech interview"]  # first interview stage; counts toward "interviews"
 JOB_COLS = "application_date, company, position, country, city, source, stage, status, salary_eur_gross, comments"
 
 
@@ -631,7 +633,7 @@ def prepare_jobs(raw: pd.DataFrame) -> pd.DataFrame:
         j[c] = j[c].astype(str).str.strip() if c in j else ""
     for c in ["source", "country", "city"]:
         j[c] = j[c].replace("", "—")
-    j["stage"] = j["stage"].str.title().replace("", "Applied")
+    j["stage"] = j["stage"].map(lambda v: STAGE_CANON.get(v.lower(), v or "Applied"))
     j["status"] = j["status"].str.title().replace("", "Active")
     j["rank"] = j["stage"].str.lower().map(STAGE_RANK).fillna(0).astype(int)
     j.loc[j["status"] == "Offer", "rank"] = STAGE_RANK["offer"]
@@ -661,7 +663,7 @@ def render_jobs():
     n = len(jobs)
     this_wk = int((jobs["week_start"] == this_week).sum())
     active = int((jobs["status"] == "Active").sum())
-    interviews = int((jobs["rank"] >= STAGE_RANK["interview"]).sum())
+    interviews = int((jobs["rank"] >= INTERVIEW).sum())
     offers = int((jobs["rank"] >= STAGE_RANK["offer"]).sum())
     responded = int(((jobs["rank"] >= 1) | (jobs["status"] == "Rejected")).sum())
 
@@ -689,24 +691,24 @@ def render_jobs():
     with c2:
         st.subheader("Applications per Week")
         weeks = pd.date_range(jobs["week_start"].min(), this_week, freq="7D")
-        wk = jobs.groupby("week_start").size().reindex(weeks, fill_value=0).rename_axis("week_start").reset_index(name="apps")
+        wk = jobs.groupby("week_start").size().reindex(weeks, fill_value=0).rename_axis("week_start").reset_index(name="applications")
         wk["week"] = wk["week_start"].map(wlabel)
         xw = alt.X("week:N", sort=list(wk["week"]), title=None, axis=alt.Axis(labelAngle=0))
-        wb = alt.Chart(wk).mark_bar(color=SECOND, **ROUND).encode(x=xw, y=alt.Y("apps:Q", title=None), tooltip=["week", "apps"])
-        wt = alt.Chart(wk).mark_text(dy=-8, color=FG, fontWeight="bold").encode(x=xw, y="apps:Q", text="apps:Q")
+        wb = alt.Chart(wk).mark_bar(color=SECOND, **ROUND).encode(x=xw, y=alt.Y("applications:Q", title=None), tooltip=["week", "applications"])
+        wt = alt.Chart(wk).mark_text(dy=-8, color=FG, fontWeight="bold").encode(x=xw, y="applications:Q", text="applications:Q")
         rule = alt.Chart(pd.DataFrame({"y": [target]})).mark_rule(color=ACCENT, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
         st.altair_chart((wb + wt + rule).properties(height=280), use_container_width=True)
 
     c3, c4 = st.columns(2)
     with c3:
         st.subheader("Results by Source")
-        src = jobs.groupby("source").agg(apps=("company", "size"), interviews=("rank", lambda s: int((s >= STAGE_RANK["interview"]).sum()))).reset_index()
+        src = jobs.groupby("source").agg(applications=("company", "size"), interviews=("rank", lambda s: int((s >= INTERVIEW).sum()))).reset_index()
         src = src.melt("source", var_name="metric", value_name="count")
         order = list(jobs["source"].value_counts().index)
         sc = alt.Chart(src).mark_bar(**ROUND).encode(
             x=alt.X("source:N", sort=order, title=None, axis=alt.Axis(labelAngle=-20)), xOffset="metric:N",
             y=alt.Y("count:Q", title=None),
-            color=alt.Color("metric:N", scale=alt.Scale(domain=["apps", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
+            color=alt.Color("metric:N", scale=alt.Scale(domain=["applications", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
             tooltip=["source", "metric", "count"])
         st.altair_chart(sc.properties(height=280), use_container_width=True)
     with c4:
@@ -718,12 +720,12 @@ def render_jobs():
         st.altair_chart(sb.properties(height=280), use_container_width=True)
 
     st.subheader("Applications by Country")
-    ct = jobs.groupby("country").agg(apps=("company", "size"), interviews=("rank", lambda s: int((s >= STAGE_RANK["interview"]).sum()))).reset_index()
+    ct = jobs.groupby("country").agg(applications=("company", "size"), interviews=("rank", lambda s: int((s >= INTERVIEW).sum()))).reset_index()
     ct = ct.melt("country", var_name="metric", value_name="count")
     corder = list(jobs["country"].value_counts().index)
     cb = alt.Chart(ct).mark_bar(**ROUND).encode(
         x=alt.X("country:N", sort=corder, title=None, axis=alt.Axis(labelAngle=-20)), xOffset="metric:N", y=alt.Y("count:Q", title=None),
-        color=alt.Color("metric:N", scale=alt.Scale(domain=["apps", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
+        color=alt.Color("metric:N", scale=alt.Scale(domain=["applications", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
         tooltip=["country", "metric", "count"])
     st.altair_chart(cb.properties(height=260), use_container_width=True)
 
