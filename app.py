@@ -258,7 +258,7 @@ on_w, n_w = int((done_w["hours"] >= done_w["target"]).sum()), len(done_w)
 done_d = dd[(dd["date"] < today) & dd["target"].notna()]
 on_d, n_d = int((done_d["hours"] >= done_d["target"]).sum()), len(done_d)
 
-tab_o, tab_g, tab_s = st.tabs(["📊 Overview", "🗓️ Weekly Grid", "🧭 Strategy"])
+tab_o, tab_g, tab_s, tab_j = st.tabs(["📊 Overview", "🗓️ Weekly Grid", "🎓 Education", "💼 Job Hunting"])
 
 # =============== OVERVIEW ===============
 with tab_o:
@@ -442,7 +442,7 @@ with tab_g:
         unsafe_allow_html=True)
 
 
-# =============== STRATEGY ===============
+# =============== EDUCATION ===============
 M1, M2, M3 = "Модуль 1. Анализ данных с помощью SQL", "Модуль 2. Анализ данных с помощью Python", "Модуль 3. Классические алгоритмы в машинном обучении"
 M4, M5 = "Модуль 4. Расширенные подходы машинного обучения и нейросети", "Модуль 5. Автоматизация и внедрение модели в продакшен"
 ONB, DIP, BR, END = "Онбординг", "Дипломный спринт", "Перерыв", "Завершение обучения"
@@ -520,7 +520,7 @@ nxt = plan[(plan["work"] != "") & (plan["end"] >= today)].head(1)
 dip_end = plan.loc[plan["module"] == DIP, "end"].iloc[0]
 
 with tab_s:
-    st.subheader("Program Strategy: 23 Sprints to Diploma")
+    st.subheader("Education: 23 Sprints to Diploma")
     st.caption(f"{p_start:%d %b %Y} – {p_end:%d %b %Y} · 5 modules, 5 breaks, diploma sprint and career track entry")
     k = st.columns(4)
     k[0].metric("Overall progress", f"{prog:.0%}", f"{(today - p_start).days} of {(p_end - p_start).days + 1} days", delta_color="off")
@@ -570,3 +570,179 @@ with tab_s:
         tbl["start"], tbl["end"] = tbl["start"].dt.strftime("%d.%m.%y"), tbl["end"].dt.strftime("%d.%m.%y")
         tbl.columns = ["Module", "Sprint", "Topics", "Weeks", "Deliverable", "Start", "End", "Status"]
         st.dataframe(tbl, hide_index=True, use_container_width=True)
+
+
+# =============== JOB HUNTING ===============
+STAGES = ["Applied", "Screening", "Interview", "Test task", "Final", "Offer"]  # edit to match your sheet
+STAGE_RANK = {s.lower(): i for i, s in enumerate(STAGES)}
+JOB_COLS = "application_date, company, position, country, city, source, stage, status, salary_eur_gross, comments"
+
+
+def get_jobs_cfg() -> dict:
+    try:
+        if "jobs" in st.secrets:
+            return dict(st.secrets["jobs"])
+    except Exception:
+        pass
+    return {}
+
+
+def to_num(v):
+    s = str(v).replace("\u00a0", "").replace(" ", "")
+    s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)  # 50,000 -> 50000
+    m = re.search(r"\d+(?:[.,]\d+)?", s)
+    return float(m.group().replace(",", ".")) if m else None
+
+
+@st.cache_data(ttl=300, show_spinner="Loading job data...")
+def load_jobs(jcfg: dict, sheet_id) -> pd.DataFrame:
+    if "csv_url" in jcfg:
+        import csv
+
+        import requests
+
+        r = requests.get(str(jcfg["csv_url"]).strip(), timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        r.encoding = "utf-8"
+        values = list(csv.reader(io.StringIO(r.text)))
+    else:
+        import gspread
+        from google.oauth2.service_account import Credentials
+
+        creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=SCOPES)
+        values = gspread.authorize(creds).open_by_key(sheet_id).worksheet(jcfg.get("worksheet", "Jobs")).get_all_values()
+    width = max((len(r) for r in values), default=0)
+    values = [list(r) + [""] * (width - len(r)) for r in values]
+    for i, row in enumerate(values[:15]):
+        cols = [norm(c) for c in row]
+        if "application_date" in cols and "company" in cols:
+            df = pd.DataFrame(values[i + 1 :], columns=cols)
+            return df.loc[:, [c for c in df.columns if c]]  # drops the "№" column
+    raise RuntimeError("Could not find a header row containing 'application_date' and 'company'.")
+
+
+def prepare_jobs(raw: pd.DataFrame) -> pd.DataFrame:
+    j = raw.copy()
+    j["application_date"] = pd.to_datetime(j["application_date"], dayfirst=True, errors="coerce")
+    j = j.dropna(subset=["application_date"])
+    j = j[j["company"].astype(str).str.strip() != ""]
+    j["application_date"] = j["application_date"].dt.normalize()
+    for c in ["company", "position", "country", "city", "source", "stage", "status", "comments"]:
+        j[c] = j[c].astype(str).str.strip() if c in j else ""
+    for c in ["source", "country", "city"]:
+        j[c] = j[c].replace("", "—")
+    j["stage"] = j["stage"].str.title().replace("", "Applied")
+    j["status"] = j["status"].str.title().replace("", "Active")
+    j["rank"] = j["stage"].str.lower().map(STAGE_RANK).fillna(0).astype(int)
+    j.loc[j["status"] == "Offer", "rank"] = STAGE_RANK["offer"]
+    j["salary_eur_gross"] = j["salary_eur_gross"].map(to_num) if "salary_eur_gross" in j else None
+    j["week_start"] = j["application_date"] - pd.to_timedelta(j["application_date"].dt.weekday, unit="D")
+    j["days_ago"] = (today - j["application_date"]).dt.days
+    return j
+
+
+def render_jobs():
+    jcfg = get_jobs_cfg()
+    if not jcfg:
+        st.info("Add a `[jobs]` block to Secrets (with `csv_url` or `worksheet`) to enable this tab.")
+        st.caption(f"Expected columns: {JOB_COLS}")
+        return
+    try:
+        jobs = prepare_jobs(load_jobs(jcfg, cfg.get("id")))
+    except Exception as e:
+        st.error(f"Could not load job data: {e}")
+        st.caption(f"Expected columns: {JOB_COLS}")
+        return
+    if jobs.empty:
+        st.warning("No applications logged yet.")
+        return
+
+    target = float(jcfg.get("weekly_target", 10))
+    n = len(jobs)
+    this_wk = int((jobs["week_start"] == this_week).sum())
+    active = int((jobs["status"] == "Active").sum())
+    interviews = int((jobs["rank"] >= STAGE_RANK["interview"]).sum())
+    offers = int((jobs["rank"] >= STAGE_RANK["offer"]).sum())
+    responded = int(((jobs["rank"] >= 1) | (jobs["status"] == "Rejected")).sum())
+
+    st.subheader("Job Hunting Overview")
+    k = st.columns(5)
+    k[0].metric("Applications", n)
+    k[1].metric("This week", this_wk, f"{this_wk / target * 100:.0f}% of {target:.0f} target", delta_color="off")
+    k[2].metric("Active", active)
+    k[3].metric("Response rate", f"{responded / n:.0%}", f"{responded} of {n}", delta_color="off")
+    k[4].metric("Interview rate", f"{interviews / n:.0%}", f"{interviews} interviews · {offers} offers", delta_color="off")
+    sal = jobs["salary_eur_gross"].dropna()
+    if len(sal):
+        st.caption(f"Salary (EUR gross, {len(sal)} postings): median **{sal.median():,.0f}** · range {sal.min():,.0f} – {sal.max():,.0f}")
+    st.divider()
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.subheader("Application Funnel")
+        fun = pd.DataFrame({"stage": STAGES, "count": [int((jobs["rank"] >= i).sum()) for i in range(len(STAGES))]})
+        fun["label"] = fun["count"].astype(str)
+        yf = alt.Y("stage:N", sort=STAGES, title=None)
+        fb = alt.Chart(fun).mark_bar(color=PRIMARY, **ROUND).encode(y=yf, x=alt.X("count:Q", title=None), tooltip=["stage", "count"])
+        ft = alt.Chart(fun).mark_text(align="left", dx=4, color=FG, fontWeight="bold").encode(y=yf, x="count:Q", text="label:N")
+        st.altair_chart((fb + ft).properties(height=280), use_container_width=True)
+    with c2:
+        st.subheader("Applications per Week")
+        weeks = pd.date_range(jobs["week_start"].min(), this_week, freq="7D")
+        wk = jobs.groupby("week_start").size().reindex(weeks, fill_value=0).rename_axis("week_start").reset_index(name="apps")
+        wk["week"] = wk["week_start"].map(wlabel)
+        xw = alt.X("week:N", sort=list(wk["week"]), title=None, axis=alt.Axis(labelAngle=0))
+        wb = alt.Chart(wk).mark_bar(color=SECOND, **ROUND).encode(x=xw, y=alt.Y("apps:Q", title=None), tooltip=["week", "apps"])
+        wt = alt.Chart(wk).mark_text(dy=-8, color=FG, fontWeight="bold").encode(x=xw, y="apps:Q", text="apps:Q")
+        rule = alt.Chart(pd.DataFrame({"y": [target]})).mark_rule(color=ACCENT, strokeDash=[6, 4], strokeWidth=2).encode(y="y:Q")
+        st.altair_chart((wb + wt + rule).properties(height=280), use_container_width=True)
+
+    c3, c4 = st.columns(2)
+    with c3:
+        st.subheader("Results by Source")
+        src = jobs.groupby("source").agg(apps=("company", "size"), interviews=("rank", lambda s: int((s >= STAGE_RANK["interview"]).sum()))).reset_index()
+        src = src.melt("source", var_name="metric", value_name="count")
+        order = list(jobs["source"].value_counts().index)
+        sc = alt.Chart(src).mark_bar(**ROUND).encode(
+            x=alt.X("source:N", sort=order, title=None, axis=alt.Axis(labelAngle=-20)), xOffset="metric:N",
+            y=alt.Y("count:Q", title=None),
+            color=alt.Color("metric:N", scale=alt.Scale(domain=["apps", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
+            tooltip=["source", "metric", "count"])
+        st.altair_chart(sc.properties(height=280), use_container_width=True)
+    with c4:
+        st.subheader("Current Status")
+        stt = jobs["status"].value_counts().rename_axis("status").reset_index(name="count")
+        sb = alt.Chart(stt).mark_bar(**ROUND).encode(
+            x=alt.X("status:N", sort=list(stt["status"]), title=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("count:Q", title=None),
+            color=alt.Color("status:N", scale=alt.Scale(range=PALETTE), legend=None), tooltip=["status", "count"])
+        st.altair_chart(sb.properties(height=280), use_container_width=True)
+
+    st.subheader("Applications by Country")
+    ct = jobs.groupby("country").agg(apps=("company", "size"), interviews=("rank", lambda s: int((s >= STAGE_RANK["interview"]).sum()))).reset_index()
+    ct = ct.melt("country", var_name="metric", value_name="count")
+    corder = list(jobs["country"].value_counts().index)
+    cb = alt.Chart(ct).mark_bar(**ROUND).encode(
+        x=alt.X("country:N", sort=corder, title=None, axis=alt.Axis(labelAngle=-20)), xOffset="metric:N", y=alt.Y("count:Q", title=None),
+        color=alt.Color("metric:N", scale=alt.Scale(domain=["apps", "interviews"], range=[PRIMARY, ACCENT]), legend=alt.Legend(orient="top", title=None)),
+        tooltip=["country", "metric", "count"])
+    st.altair_chart(cb.properties(height=260), use_container_width=True)
+
+    st.subheader("Waiting for a Response")
+    st.caption("Active applications, oldest first. Good candidates for a follow-up.")
+    wt_df = jobs[jobs["status"] == "Active"].sort_values("application_date")
+    if wt_df.empty:
+        st.caption("No active applications.")
+    else:
+        t = wt_df[["company", "position", "country", "stage", "application_date", "days_ago"]].copy()
+        t["application_date"] = t["application_date"].dt.strftime("%d.%m.%y")
+        t.columns = ["Company", "Position", "Country", "Stage", "Applied", "Days waiting"]
+        st.dataframe(t, hide_index=True, use_container_width=True)
+
+    with st.expander("All applications"):
+        t = jobs.sort_values("application_date", ascending=False).drop(columns=["rank", "week_start", "days_ago", "week", "month"], errors="ignore").copy()
+        t["application_date"] = t["application_date"].dt.strftime("%d.%m.%y")
+        st.dataframe(t, hide_index=True, use_container_width=True)
+
+
+with tab_j:
+    render_jobs()
