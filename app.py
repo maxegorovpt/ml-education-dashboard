@@ -170,7 +170,7 @@ week_start = today - pd.Timedelta(days=today.weekday())
 # ---------- helpers ----------
 st.markdown(
     "<style>[data-testid='stSidebar'] .stButton button{height:3.6rem;border-radius:12px}"
-    "[data-testid='stSidebar'] .stButton button p{font-size:1.2rem;font-weight:700}[data-testid='stMetric']{background:rgba(255,255,255,.75);border-radius:12px;padding:12px 16px;box-shadow:0 1px 4px rgba(60,40,20,.10)}</style>",
+    "[data-testid='stSidebar'] .stButton button p{font-size:1.2rem;font-weight:700}[data-testid='stMetric']{background:rgba(255,255,255,.75);border-radius:12px;padding:12px 16px;box-shadow:0 1px 4px rgba(46,58,89,.10)}</style>",
     unsafe_allow_html=True)
 
 
@@ -183,13 +183,13 @@ try:
     dark = st.context.theme.type != "light"
 except Exception:
     dark = st.get_option("theme.base") != "light"
-FG = "#efe6df" if dark else "#3b2a20"
+FG = "#e8ebf5" if dark else "#2c2e33"
 if dark:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#c99872", "#e3c8a8", "#9c948d", "#e0706d", "201,152,114"
-    PALETTE = ["#c99872", "#e3c8a8", "#8fa5c9", "#f0a3b6", "#e0706d", "#a89f97", "#7fa3d1", "#d9c3ac", "#b9b2ab", "#8a7a6e"]
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#8e8ce8", "#98bdff", "#8a93ab", "#f58a8f", "142,140,232"
+    PALETTE = ["#8e8ce8", "#98bdff", "#5f83c0", "#a9a8f5", "#f58a8f", "#d5dbee", "#8a93ab", "#b8c7f2", "#7da0fa", "#4b5575"]
 else:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#8a5a3c", "#c9a27e", "#a39a93", "#c8504e", "138,90,60"
-    PALETTE = ["#6b4328", "#a8704a", "#c9a27e", "#6c8ebf", "#e58fa6", "#c8504e", "#8e9aaf", "#b7afa7", "#4f5d75", "#d9c3ac"]
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#4b49ac", "#7da0fa", "#a5afc4", "#f3797e", "75,73,172"
+    PALETTE = ["#4b49ac", "#7da0fa", "#2e4a7d", "#7978e9", "#f3797e", "#1f2a44", "#a5afc4", "#b8c7f2", "#98bdff", "#d9deef"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -445,46 +445,63 @@ with tab_g:
 # =============== STRATEGY ===============
 M1, M2, M3 = "Модуль 1. Анализ данных с помощью SQL", "Модуль 2. Анализ данных с помощью Python", "Модуль 3. Классические алгоритмы в машинном обучении"
 M4, M5 = "Модуль 4. Расширенные подходы машинного обучения и нейросети", "Модуль 5. Автоматизация и внедрение модели в продакшен"
-ONB, DIP, BR, END = "Онбординг", "Дипломный спринт", "Каникулы", "Завершение обучения"
+ONB, DIP, BR, END = "Онбординг", "Дипломный спринт", "Перерыв", "Завершение обучения"
 PS = "Проект спринта"
 FIN = "Итоговый проект модуля"
-SP = lambda m, n, t, w, work, a, b: (m, n, f"Sprint {n}", t, w, work, a, b, "sprint")
-BK = lambda k, t, w, a, b: (BR, None, f"Каникулы {k}", t, w, "", a, b, "break")
-PLAN = [
-    SP(ONB, 0, "Онбординг, Основы SQL", None, "", "22.10.26", "25.10.26"),
-    SP(M1, 1, "Обработка данных", 2, "", "26.10.26", "08.11.26"),
-    SP(M1, 2, "Анализ данных и решение ad-hoc задач", 2, "Проект: Секреты Темнолесья", "09.11.26", "22.11.26"),
-    SP(M1, 3, "Итоговый проект модуля", 2, "Проект: E-commerce", "23.11.26", "06.12.26"),
-    BK(1, "Основы работы с ИИ", 1, "07.12.26", "13.12.26"),
-    SP(M2, 4, "Предобработка данных в Python", 2, PS, "14.12.26", "27.12.26"),
-    SP(M2, 5, "Исследовательский анализ данных и визуализация с Python", 3, "Проект: Рынок общественного питания", "28.12.26", "17.01.27"),
-    SP(M2, 6, "Инструменты разработки и основы ООП", 2, PS, "18.01.27", "31.01.27"),
-    SP(M2, 7, "Итоговый проект модуля", 2, "Анализ лояльности пользователей Яндекс Афиши", "01.02.27", "14.02.27"),
-    BK(2, "ИИ для профессиональных задач", 1, "15.02.27", "21.02.27"),
-    SP(M3, 8, "Подготовка данных для машинного обучения", 2, PS, "22.02.27", "07.03.27"),
-    SP(M3, 9, "Первые модели и оценка качества", 2, PS, "08.03.27", "21.03.27"),
-    SP(M3, 10, "Продвинутые линейные модели и регуляризация", 2, PS, "22.03.27", "04.04.27"),
-    SP(M3, 11, "Нелинейные модели и деревья решений", 2, PS, "05.04.27", "18.04.27"),
-    SP(M3, 12, "Ансамблевые методы", 2, PS, "19.04.27", "02.05.27"),
-    BK(3, "", 1, "03.05.27", "09.05.27"),
-    SP(M4, 13, "Продвинутый отбор признаков и интерпретация предсказаний модели", 2, PS, "10.05.27", "23.05.27"),
-    SP(M4, 14, "Обучение без учителя", 2, PS, "24.05.27", "06.06.27"),
-    SP(M4, 15, "Введение в нейронные сети и основы PyTorch", 2, PS, "07.06.27", "20.06.27"),
-    SP(M4, 16, "Рекуррентные нейросети и трансформерные модели", 2, PS, "21.06.27", "04.07.27"),
-    SP(M4, 17, "Итоговый проект модуля", 2, FIN, "05.07.27", "18.07.27"),
-    BK(4, "", 1, "19.07.27", "25.07.27"),
-    SP(M5, 18, "Построение ML-пайплайнов и оркестрация", 2, PS, "26.07.27", "08.08.27"),
-    SP(M5, 19, "Разработка веб-сервисов на базе REST API", 2, PS, "09.08.27", "22.08.27"),
-    SP(M5, 20, "Контейнеризация веб-сервисов", 2, PS, "23.08.27", "05.09.27"),
-    SP(M5, 21, "A/B-тестирование и мониторинг модели", 2, PS, "06.09.27", "19.09.27"),
-    SP(M5, 22, "Итоговый проект модуля", 2, FIN, "20.09.27", "03.10.27"),
-    BK(5, "", 1, "04.10.27", "10.10.27"),
-    SP(DIP, 23, "Дипломный проект", 2, "Дипломная работа", "11.10.27", "24.10.27"),
-    (END, None, "Завершение", "Запись в Карьерный трек", None, "", "25.10.27", "08.11.27", "final"),
+ROWS = [  # (sprint number or None for a break, topic, start, end)
+    (0, "Онбординг, Основы SQL", "22.10.26", "25.10.26"),
+    (1, "Обработка данных", "26.10.26", "08.11.26"),
+    (2, "Анализ данных и решение ad-hoc задач", "09.11.26", "22.11.26"),
+    (3, "Итоговый проект модуля", "23.11.26", "06.12.26"),
+    (None, "Основы работы с ИИ", "07.12.26", "13.12.26"),
+    (4, "Предобработка данных в Python", "14.12.26", "27.12.26"),
+    (5, "Исследовательский анализ данных и визуализация с Python", "28.12.26", "17.01.27"),
+    (6, "Инструменты разработки и основы ООП", "18.01.27", "31.01.27"),
+    (7, "Итоговый проект модуля", "01.02.27", "14.02.27"),
+    (None, "ИИ для профессиональных задач", "15.02.27", "21.02.27"),
+    (8, "Подготовка данных для машинного обучения", "22.02.27", "07.03.27"),
+    (9, "Первые модели и оценка качества", "08.03.27", "21.03.27"),
+    (10, "Продвинутые линейные модели и регуляризация", "22.03.27", "04.04.27"),
+    (11, "Нелинейные модели и деревья решений", "05.04.27", "18.04.27"),
+    (12, "Ансамблевые методы", "19.04.27", "02.05.27"),
+    (None, "", "03.05.27", "09.05.27"),
+    (13, "Продвинутый отбор признаков и интерпретация предсказаний модели", "10.05.27", "23.05.27"),
+    (14, "Обучение без учителя", "24.05.27", "06.06.27"),
+    (15, "Введение в нейронные сети и основы PyTorch", "07.06.27", "20.06.27"),
+    (16, "Рекуррентные нейросети и трансформерные модели", "21.06.27", "04.07.27"),
+    (17, "Итоговый проект модуля", "05.07.27", "18.07.27"),
+    (None, "", "19.07.27", "25.07.27"),
+    (18, "Построение ML-пайплайнов и оркестрация", "26.07.27", "08.08.27"),
+    (19, "Разработка веб-сервисов на базе REST API", "09.08.27", "22.08.27"),
+    (20, "Контейнеризация веб-сервисов", "23.08.27", "05.09.27"),
+    (21, "A/B-тестирование и мониторинг модели", "06.09.27", "19.09.27"),
+    (22, "Итоговый проект модуля", "20.09.27", "03.10.27"),
+    (None, "", "04.10.27", "10.10.27"),
+    (23, "Дипломный проект", "11.10.27", "24.10.27"),
+    (None, "Запись в Карьерный трек", "25.10.27", "08.11.27"),  # last row = end of program
 ]
+WORK = {2: "Проект: Секреты Темнолесья", 3: "Проект: E-commerce", 5: "Проект: Рынок общественного питания",
+        7: "Анализ лояльности пользователей Яндекс Афиши", 17: FIN, 22: FIN, 23: "Дипломная работа"}
+
+
+def module_of(n):
+    return ONB if n == 0 else M1 if n <= 3 else M2 if n <= 7 else M3 if n <= 12 else M4 if n <= 17 else M5 if n <= 22 else DIP
+
+
+PLAN, nb = [], 0
+for idx, (n, topic, a, b) in enumerate(ROWS):
+    if n is not None:
+        PLAN.append((module_of(n), n, f"Sprint {n}", topic, None, WORK.get(n, PS if 4 <= n <= 21 else ""), a, b, "sprint"))
+    elif idx == len(ROWS) - 1:
+        PLAN.append((END, None, "Завершение", topic, None, "", a, b, "final"))
+    else:
+        nb += 1
+        PLAN.append((BR, None, f"Перерыв {nb}", topic, None, "", a, b, "break"))
 plan = pd.DataFrame(PLAN, columns=["module", "num", "title", "topics", "weeks", "work", "start", "end", "kind"])
 for c in ["start", "end"]:
     plan[c] = pd.to_datetime(plan[c], format="%d.%m.%y")
+_d = (plan["end"] - plan["start"]).dt.days + 1
+plan["weeks"] = (_d / 7).where(_d % 7 == 0)  # whole weeks only
 plan["end_x"] = plan["end"] + pd.Timedelta(days=1)
 plan["status"] = plan.apply(lambda r: "done" if r["end"] < today else ("current" if r["start"] <= today else "upcoming"), axis=1)
 
@@ -530,8 +547,8 @@ with tab_s:
 
     st.markdown("**Sprint timeline**")
     st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · red line: today")
-    colors = {M1: PALETTE[0], M2: PALETTE[1], M3: PALETTE[3], M4: PALETTE[4], M5: PALETTE[5], DIP: PALETTE[8],
-              ONB: SECOND, BR: NEUTRAL, END: SECOND}
+    colors = {M1: PALETTE[0], M2: PALETTE[1], M3: PALETTE[2], M4: PALETTE[3], M5: PALETTE[4], DIP: PALETTE[5],
+              ONB: PALETTE[7], BR: NEUTRAL, END: PALETTE[7]}
     order = list(plan["label"])
     gx = alt.X("start:T", title=None, axis=alt.Axis(format="%b '%y", orient="top", labelAngle=0, tickCount=dict(interval="month", step=2)))
     gy = alt.Y("label:N", sort=order, title=None, axis=alt.Axis(labelLimit=460))
