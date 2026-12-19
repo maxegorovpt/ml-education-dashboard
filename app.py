@@ -16,7 +16,7 @@ WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 with st.sidebar:
     st.header("Settings")
     dur_unit = tgt_unit = "hours"  # all numeric values in the sheet are hours
-    dayfirst = st.checkbox("Dates are DD/MM/YYYY", value=True)
+    dayfirst = True  # dates are DD/MM/YYYY
     if st.button("🔄 Refresh data now", type="primary", use_container_width=True):
         st.cache_data.clear()
 
@@ -170,7 +170,7 @@ week_start = today - pd.Timedelta(days=today.weekday())
 # ---------- helpers ----------
 st.markdown(
     "<style>[data-testid='stSidebar'] .stButton button{height:3.6rem;border-radius:12px}"
-    "[data-testid='stSidebar'] .stButton button p{font-size:1.2rem;font-weight:700}</style>",
+    "[data-testid='stSidebar'] .stButton button p{font-size:1.2rem;font-weight:700}[data-testid='stMetric']{background:rgba(255,255,255,.75);border-radius:12px;padding:12px 16px;box-shadow:0 1px 4px rgba(60,40,20,.10)}</style>",
     unsafe_allow_html=True)
 
 
@@ -183,13 +183,13 @@ try:
     dark = st.context.theme.type != "light"
 except Exception:
     dark = st.get_option("theme.base") != "light"
-FG = "#e8e8e8" if dark else "#222222"
+FG = "#efe6df" if dark else "#3b2a20"
 if dark:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#6a9bd1", "#a9bfd8", "#8693a3", "#d4676f", "106,155,209"
-    PALETTE = ["#6a9bd1", "#a9bfd8", "#8693a3", "#4f8f98", "#c3ccd6", "#9a86c4", "#c09a7a", "#7f9a7a", "#5b6b80", "#d9dee5"]
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#c99872", "#e3c8a8", "#9c948d", "#e0706d", "201,152,114"
+    PALETTE = ["#c99872", "#e3c8a8", "#8fa5c9", "#f0a3b6", "#e0706d", "#a89f97", "#7fa3d1", "#d9c3ac", "#b9b2ab", "#8a7a6e"]
 else:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#1f3a5f", "#5f86b3", "#8a97a8", "#b23a48", "31,58,95"
-    PALETTE = ["#1f3a5f", "#5f86b3", "#8a97a8", "#2f5d62", "#b8c3d0", "#5b5f97", "#8a5a44", "#6b7f5a", "#3a3a3a", "#9aa7b4"]
+    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#8a5a3c", "#c9a27e", "#a39a93", "#c8504e", "138,90,60"
+    PALETTE = ["#6b4328", "#a8704a", "#c9a27e", "#6c8ebf", "#e58fa6", "#c8504e", "#8e9aaf", "#b7afa7", "#4f5d75", "#d9c3ac"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -224,7 +224,7 @@ if "reset" not in st.session_state:
     st.session_state["reset"] = 0
 rk = st.session_state["reset"]
 
-st.title("📚 Education Overview")
+st.title("📚 ML Education Overview")
 
 # ---------- global filters ----------
 all_sprints = list(data.groupby("sprint")["date"].min().sort_values().index)
@@ -258,7 +258,7 @@ on_w, n_w = int((done_w["hours"] >= done_w["target"]).sum()), len(done_w)
 done_d = dd[(dd["date"] < today) & dd["target"].notna()]
 on_d, n_d = int((done_d["hours"] >= done_d["target"]).sum()), len(done_d)
 
-tab_o, tab_g = st.tabs(["📊 Overview", "🗓️ Weekly Grid"])
+tab_o, tab_g, tab_s = st.tabs(["📊 Overview", "🗓️ Weekly Grid", "🧭 Strategy"])
 
 # =============== OVERVIEW ===============
 with tab_o:
@@ -286,13 +286,14 @@ with tab_o:
     st.caption(f"Target met on {on_d} of {n_d} days ({on_d / n_d:.0%}) · 7-day average {fmt(dd['hours'].tail(7).mean())}" if n_d else "")
     dd["avg7"] = dd["hours"].rolling(7, min_periods=1).mean()
     bd = alt.Chart(dd).encode(x=alt.X("date:T", title=None))
-    dchart = (bd.mark_line(color=PRIMARY, strokeWidth=2, point=alt.OverlayMarkDef(filled=True, size=50, color=PRIMARY)).encode(
-        y=alt.Y("hours:Q", axis=HAXIS),
-        tooltip=["date:T", alt.Tooltip("hours:Q", format=".2f"), alt.Tooltip("target:Q", format=".1f")])
-        + bd.mark_line(color=ACCENT, strokeDash=[5, 3]).encode(y="target:Q")
-        + bd.mark_line(color=SECOND, strokeWidth=2.5).encode(y="avg7:Q"))
+    mode = st.radio("Series", ["Actual (daily)", "7-day average"], horizontal=True, label_visibility="collapsed")
+    col, ttl = ("hours", "Hours") if mode.startswith("Actual") else ("avg7", "7-day avg")
+    main = bd.mark_line(color=PRIMARY, strokeWidth=2.5, point=alt.OverlayMarkDef(filled=True, size=50, color=PRIMARY)).encode(
+        y=alt.Y(f"{col}:Q", axis=HAXIS),
+        tooltip=["date:T", alt.Tooltip(f"{col}:Q", title=ttl, format=".2f"), alt.Tooltip("target:Q", format=".1f")])
+    dchart = main + bd.mark_line(color=ACCENT, strokeDash=[5, 3]).encode(y="target:Q")
     st.altair_chart(dchart.properties(height=260), use_container_width=True)
-    st.caption("Line with dots: daily hours · red dashed: daily target · light thick line: 7-day average")
+    st.caption("Line with dots: " + ("daily hours" if col == "hours" else "7-day average") + " · red dashed: daily target")
 
     # ---- click filters (selection made on the previous interaction) ----
     def clicked(key, name, field):
@@ -439,3 +440,116 @@ with tab_g:
         f'<table style="width:100%;border-collapse:separate;border-spacing:6px 8px;text-align:center;font-family:monospace">'
         f'<tr><th style="text-align:left;opacity:.6">WEEK</th>{head_cells}<th style="opacity:.6">TOTAL</th></tr>{rows}</table>',
         unsafe_allow_html=True)
+
+
+# =============== STRATEGY ===============
+M1, M2, M3 = "Модуль 1. Анализ данных с помощью SQL", "Модуль 2. Анализ данных с помощью Python", "Модуль 3. Классические алгоритмы в машинном обучении"
+M4, M5 = "Модуль 4. Расширенные подходы машинного обучения и нейросети", "Модуль 5. Автоматизация и внедрение модели в продакшен"
+ONB, DIP, BR, END = "Онбординг", "Дипломный спринт", "Каникулы", "Завершение обучения"
+PS = "Проект спринта"
+FIN = "Итоговый проект модуля"
+SP = lambda m, n, t, w, work, a, b: (m, n, f"Sprint {n}", t, w, work, a, b, "sprint")
+BK = lambda k, t, w, a, b: (BR, None, f"Каникулы {k}", t, w, "", a, b, "break")
+PLAN = [
+    SP(ONB, 0, "Онбординг, Основы SQL", None, "", "22.10.26", "25.10.26"),
+    SP(M1, 1, "Обработка данных", 2, "", "26.10.26", "08.11.26"),
+    SP(M1, 2, "Анализ данных и решение ad-hoc задач", 2, "Проект: Секреты Темнолесья", "09.11.26", "22.11.26"),
+    SP(M1, 3, "Итоговый проект модуля", 2, "Проект: E-commerce", "23.11.26", "06.12.26"),
+    BK(1, "Основы работы с ИИ", 1, "07.12.26", "13.12.26"),
+    SP(M2, 4, "Предобработка данных в Python", 2, PS, "14.12.26", "27.12.26"),
+    SP(M2, 5, "Исследовательский анализ данных и визуализация с Python", 3, "Проект: Рынок общественного питания", "28.12.26", "17.01.27"),
+    SP(M2, 6, "Инструменты разработки и основы ООП", 2, PS, "18.01.27", "31.01.27"),
+    SP(M2, 7, "Итоговый проект модуля", 2, "Анализ лояльности пользователей Яндекс Афиши", "01.02.27", "14.02.27"),
+    BK(2, "ИИ для профессиональных задач", 1, "15.02.27", "21.02.27"),
+    SP(M3, 8, "Подготовка данных для машинного обучения", 2, PS, "22.02.27", "07.03.27"),
+    SP(M3, 9, "Первые модели и оценка качества", 2, PS, "08.03.27", "21.03.27"),
+    SP(M3, 10, "Продвинутые линейные модели и регуляризация", 2, PS, "22.03.27", "04.04.27"),
+    SP(M3, 11, "Нелинейные модели и деревья решений", 2, PS, "05.04.27", "18.04.27"),
+    SP(M3, 12, "Ансамблевые методы", 2, PS, "19.04.27", "02.05.27"),
+    BK(3, "", 1, "03.05.27", "09.05.27"),
+    SP(M4, 13, "Продвинутый отбор признаков и интерпретация предсказаний модели", 2, PS, "10.05.27", "23.05.27"),
+    SP(M4, 14, "Обучение без учителя", 2, PS, "24.05.27", "06.06.27"),
+    SP(M4, 15, "Введение в нейронные сети и основы PyTorch", 2, PS, "07.06.27", "20.06.27"),
+    SP(M4, 16, "Рекуррентные нейросети и трансформерные модели", 2, PS, "21.06.27", "04.07.27"),
+    SP(M4, 17, "Итоговый проект модуля", 2, FIN, "05.07.27", "18.07.27"),
+    BK(4, "", 1, "19.07.27", "25.07.27"),
+    SP(M5, 18, "Построение ML-пайплайнов и оркестрация", 2, PS, "26.07.27", "08.08.27"),
+    SP(M5, 19, "Разработка веб-сервисов на базе REST API", 2, PS, "09.08.27", "22.08.27"),
+    SP(M5, 20, "Контейнеризация веб-сервисов", 2, PS, "23.08.27", "05.09.27"),
+    SP(M5, 21, "A/B-тестирование и мониторинг модели", 2, PS, "06.09.27", "19.09.27"),
+    SP(M5, 22, "Итоговый проект модуля", 2, FIN, "20.09.27", "03.10.27"),
+    BK(5, "", 1, "04.10.27", "10.10.27"),
+    SP(DIP, 23, "Дипломный проект", 2, "Дипломная работа", "11.10.27", "24.10.27"),
+    (END, None, "Завершение", "Запись в Карьерный трек", None, "", "25.10.27", "08.11.27", "final"),
+]
+plan = pd.DataFrame(PLAN, columns=["module", "num", "title", "topics", "weeks", "work", "start", "end", "kind"])
+for c in ["start", "end"]:
+    plan[c] = pd.to_datetime(plan[c], format="%d.%m.%y")
+plan["end_x"] = plan["end"] + pd.Timedelta(days=1)
+plan["status"] = plan.apply(lambda r: "done" if r["end"] < today else ("current" if r["start"] <= today else "upcoming"), axis=1)
+
+
+def plan_label(r):
+    t = (f"S{int(r['num'])} · {r['topics']}" if r["kind"] == "sprint" else f"{r['title']} · {r['topics']}").strip(" ·")
+    return t if len(t) <= 72 else t[:71] + "…"
+
+
+plan["label"] = plan.apply(plan_label, axis=1)
+spr = plan[(plan["kind"] == "sprint") & (plan["num"] >= 1)]
+p_start, p_end = plan["start"].min(), plan["end"].max()
+prog = min(max((today - p_start) / (p_end + pd.Timedelta(days=1) - p_start), 0), 1)
+cur = plan[plan["status"] == "current"]
+nxt = plan[(plan["work"] != "") & (plan["end"] >= today)].head(1)
+dip_end = plan.loc[plan["module"] == DIP, "end"].iloc[0]
+
+with tab_s:
+    st.subheader("Program Strategy: 23 Sprints to Diploma")
+    st.caption(f"{p_start:%d %b %Y} – {p_end:%d %b %Y} · 5 modules, 5 breaks, diploma sprint and career track entry")
+    k = st.columns(4)
+    k[0].metric("Overall progress", f"{prog:.0%}", f"{(today - p_start).days} of {(p_end - p_start).days + 1} days", delta_color="off")
+    k[1].metric("Sprints completed", f"{int((spr['status'] == 'done').sum())} of {len(spr)}")
+    if len(cur):
+        c0 = cur.iloc[0]
+        k[2].metric("Current stage", c0["title"], f"{(c0['end'] - today).days + 1} days left", delta_color="off")
+    else:
+        k[2].metric("Current stage", "Completed" if today > p_end else "Not started")
+    k[3].metric("Diploma deadline", f"{dip_end:%d %b %y}", f"{(dip_end - today).days} days left", delta_color="off")
+    if len(cur):
+        st.caption(f"Now: **{cur.iloc[0]['topics'] or cur.iloc[0]['title']}**" + (f" · next deliverable: **{nxt.iloc[0]['work']}** (due {nxt.iloc[0]['end']:%d %b %y})" if len(nxt) else ""))
+
+    st.markdown("**Progress by module**")
+    mods = [m for m in [M1, M2, M3, M4, M5, DIP]]
+    mc = st.columns(len(mods))
+    for col, m in zip(mc, mods):
+        g = plan[plan["module"] == m]
+        a, b = g["start"].min(), g["end"].max()
+        pr = min(max((today - a) / (b + pd.Timedelta(days=1) - a), 0), 1)
+        col.caption(m.split(".")[0])
+        col.progress(float(pr), text=f"{pr:.0%}")
+        col.caption(f"{a:%d %b} – {b:%d %b %y}")
+
+    st.markdown("**Sprint timeline**")
+    st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · red line: today")
+    colors = {M1: PALETTE[0], M2: PALETTE[1], M3: PALETTE[3], M4: PALETTE[4], M5: PALETTE[5], DIP: PALETTE[8],
+              ONB: SECOND, BR: NEUTRAL, END: SECOND}
+    order = list(plan["label"])
+    gx = alt.X("start:T", title=None, axis=alt.Axis(format="%b '%y", orient="top", labelAngle=0, tickCount=dict(interval="month", step=2)))
+    gy = alt.Y("label:N", sort=order, title=None, axis=alt.Axis(labelLimit=460))
+    gantt = alt.Chart(plan).mark_bar(cornerRadius=3, height=15).encode(
+        x=gx, x2="end_x:T", y=gy,
+        color=alt.Color("module:N", scale=alt.Scale(domain=list(colors), range=list(colors.values())),
+                        legend=alt.Legend(orient="bottom", title=None, columns=3, labelLimit=330)),
+        opacity=alt.Opacity("status:N", scale=alt.Scale(domain=["done", "current", "upcoming"], range=[1, 1, 0.45]), legend=None),
+        stroke=alt.condition("datum.status == 'current'", alt.value(FG), alt.value(None)),
+        strokeWidth=alt.condition("datum.status == 'current'", alt.value(2), alt.value(0)),
+        tooltip=[alt.Tooltip("title:N", title="Stage"), alt.Tooltip("topics:N", title="Topics"), alt.Tooltip("work:N", title="Deliverable"),
+                 alt.Tooltip("weeks:Q", title="Weeks"), alt.Tooltip("start:T", title="Start", format="%d.%m.%y"),
+                 alt.Tooltip("end:T", title="End", format="%d.%m.%y"), alt.Tooltip("module:N", title="Module")])
+    now = alt.Chart(pd.DataFrame({"t": [today]})).mark_rule(color=ACCENT, strokeWidth=2).encode(x="t:T")
+    st.altair_chart((gantt + now).properties(height=22 * len(plan) + 20), use_container_width=True)
+
+    with st.expander("Sprint plan details"):
+        tbl = plan[["module", "title", "topics", "weeks", "work", "start", "end", "status"]].copy()
+        tbl["start"], tbl["end"] = tbl["start"].dt.strftime("%d.%m.%y"), tbl["end"].dt.strftime("%d.%m.%y")
+        tbl.columns = ["Module", "Sprint", "Topics", "Weeks", "Deliverable", "Start", "End", "Status"]
+        st.dataframe(tbl, hide_index=True, use_container_width=True)
