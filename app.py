@@ -182,6 +182,12 @@ st.markdown("""
 /* плашка с процентом в новой палитре */
 [data-testid='stMetricDelta'] {background:#FDE6D5 !important; color:#474747 !important}
 [data-testid='stMetricDelta'] svg {fill:#474747 !important; color:#474747 !important}
+[class*='st-key-podbtn'] button {
+    min-height:8rem; justify-content:flex-start; text-align:left; padding:14px 16px;
+    background:#FFFFFF; color:#333333; border:1px solid #ECECEC; border-radius:12px;
+}
+[class*='st-key-podbtn'] button p:nth-of-type(2) {font-size:1.5rem; font-family:monospace}
+[class*='st-key-podbtn'] button[kind='primary'] {background:rgba(249,181,131,.45); border-color:#E8833A}
 </style>
 """, unsafe_allow_html=True)
 
@@ -257,8 +263,6 @@ week_order = [wlabel(w) for w in sorted(fd["week_start"].unique())]
 sprint_order = list(fd.groupby("sprint")["date"].min().sort_values().index)
 act_order = list(fd.groupby("activity")["hours"].sum().sort_values(ascending=False).index)
 act_scale = alt.Scale(domain=act_order, range=[PALETTE[i % len(PALETTE)] for i in range(len(act_order))])
-topics_all = sorted(fd["topic"].unique())
-topic_scale = alt.Scale(domain=topics_all, range=[PALETTE[i % len(PALETTE)] for i, t in enumerate(topics_all)])
 
 dd = daily_frame(fd)
 wkd = fd.groupby("week_start").agg(hours=("hours", "sum"), target=("weekly_target_h", "max"))
@@ -321,11 +325,26 @@ with tab_o:
     if f.empty:
         f = fd
 
+    # time-of-day filter (set by clicking the cards)
+    pod_key = f"pod{rk}"
+    sel_p = st.session_state.get(pod_key, set())
+
+    def by_pod(df):
+        if not sel_p:
+            return df
+        out = df[df["part_of_day"].str.strip().str.title().isin(sel_p)]
+        return df if out.empty else out
+
+    def toggle_pod(name):
+        st.session_state[pod_key] = st.session_state.get(pod_key, set()) ^ {name}
+
+    fp = by_pod(fd)
+
     # ---- weekly stacked by activity ----
     st.subheader(f"Weekly Study Hours vs {fmt(t_week)} Target" if t_week else "Weekly Study Hours")
     st.caption((f"Target met in {on_w} of {n_w} completed weeks ({on_w / n_w:.0%}) · " if n_w else "")
                + f"average {fmt(wkd['hours'].mean())} per week · click a bar to filter the sections below")
-    wk = fd.groupby(["week_label", "activity"], as_index=False)["hours"].sum()
+    wk = fp.groupby(["week_label", "activity"], as_index=False)["hours"].sum()
     wk_tot = wk.groupby("week_label", as_index=False)["hours"].sum()
     wk_tot["label"] = wk_tot["hours"].map(fmt)
     wsel = alt.selection_point(name="wsel", fields=["week_label"])
@@ -342,9 +361,9 @@ with tab_o:
     ev1 = st.altair_chart(layers.add_params(wsel).properties(height=300), use_container_width=True,
                           on_select="rerun", selection_mode="wsel", key=f"wk{rk}")
 
-    if sel_w or sel_s:
+    if sel_w or sel_s or sel_p:
         a, b = st.columns([5, 1])
-        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s)))
+        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s) + sorted(sel_p)))
         if b.button("Clear selection"):
             st.session_state["reset"] += 1
             st.rerun()
@@ -355,23 +374,21 @@ with tab_o:
     tot = max(f["hours"].sum(), 1e-9)
     names = ["Morning", "Afternoon", "Evening", "Night"]
     peak = max(names, key=lambda n: pod.get(n, 0))
-    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time)")
+    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time) · click a card to filter, click again to remove")
     EMOJI = {"Morning": "🌅", "Afternoon": "☀️", "Evening": "🌆", "Night": "🌙"}
-    cards = "".join(
-        f'<div style="background:{f"rgba({PRGB},.45)" if n == peak else "#FFFFFF"};'
-        f'border:1px solid #ECECEC;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.06)">'
-        f'<div style="color:#666">{EMOJI[n]} {n}</div>'
-        f'<div style="font:600 1.5rem monospace;color:{FG}">{fmt(pod.get(n, 0))}</div>'
-        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>'
-        for n in names)
-    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>',
-                unsafe_allow_html=True)
+    for col, n in zip(st.columns(4), names):
+        col.button(
+            f"{EMOJI[n]} {n}\n\n**{fmt(pod.get(n, 0))}**\n\n{pod.get(n, 0) / tot * 100:.0f}% of time",
+            key=f"podbtn_{n}", on_click=toggle_pod, args=(n,), use_container_width=True,
+            type="primary" if n in sel_p else "secondary",
+            disabled=not pod.get(n, 0) and n not in sel_p)
+    f = by_pod(f)
 
     # ---- sprint + effort ----
     c1, c2 = st.columns([2, 3])
     with c1:
         st.subheader("Study Hours by Sprint")
-        sp = fd.groupby("sprint", as_index=False)["hours"].sum()
+        sp = fp.groupby("sprint", as_index=False)["hours"].sum()
         sp["label"] = sp["hours"].map(fmt)
         best = sp.loc[sp["hours"].idxmax()]
         st.caption(f"Highest output: {best['sprint']} ({best['label']}) · click a bar to filter")
@@ -385,9 +402,9 @@ with tab_o:
                               on_select="rerun", selection_mode="ssel", key=f"sp{rk}")
     with c2:
         st.subheader("Average Effort by Week")
-        ef = fd.groupby("week_label", as_index=False)["effort"].mean().dropna()
+        ef = fp.groupby("week_label", as_index=False)["effort"].mean().dropna()
         top = ef.loc[ef["effort"].idxmax()] if len(ef) else None
-        st.caption(f"Overall average {fd['effort'].mean():.1f} / 10" + (f" · peak in {top['week_label']} ({top['effort']:.1f})" if top is not None else "") + " · click a bar to filter")
+        st.caption(f"Overall average {fp['effort'].mean():.1f} / 10" + (f" · peak in {top['week_label']} ({top['effort']:.1f})" if top is not None else "") + " · click a bar to filter")
         esel = alt.selection_point(name="esel", fields=["week_label"])
         xe = alt.X("week_label:N", sort=week_order, title=None, axis=alt.Axis(labelAngle=0))
         b3 = alt.Chart(ef).mark_bar(color=SECOND, **ROUND).encode(
@@ -405,12 +422,11 @@ with tab_o:
         g = d2.groupby(d2["date"].dt.weekday)["hours"].mean().reindex(range(7), fill_value=0)
         wd = pd.DataFrame({"weekday": DAYS_FULL, "hours": g.values})
         wd["label"] = wd["hours"].map(fmt)
-        wd["best"] = wd["hours"] == wd["hours"].max()
         st.caption(f"Strongest day: {wd.loc[wd['hours'].idxmax(), 'weekday']} ({fmt(wd['hours'].max())}) · "
                    f"weakest: {wd.loc[wd['hours'].idxmin(), 'weekday']} ({fmt(wd['hours'].min())}) · includes days with no study")
         xw = alt.X("weekday:N", sort=DAYS_FULL, title=None, axis=alt.Axis(labelAngle=-30))
-        wb = alt.Chart(wd).mark_bar(**ROUND).encode(
-            x=xw, y=alt.Y("hours:Q", axis=HAXIS), color=alt.condition("datum.best", alt.value(PRIMARY), alt.value(NEUTRAL)),
+        wb = alt.Chart(wd).mark_bar(color=PRIMARY, **ROUND).encode(
+            x=xw, y=alt.Y("hours:Q", axis=HAXIS),
             tooltip=["weekday", "label"])
         wl = alt.Chart(wd).mark_text(dy=-8, fontWeight="bold", color=FG).encode(x=xw, y="hours:Q", text="label:N")
         wlay = wb + wl
@@ -424,7 +440,7 @@ with tab_o:
         order = list(tp["topic"])
         st.caption(f"Top topic: {order[0]} ({tp.iloc[0]['hours'] / tp['hours'].sum():.0%} of time)")
         yt = alt.Y("topic:N", sort=order, title=None)
-        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("topic:N", scale=topic_scale, legend=None), tooltip=["topic", "label"])
+        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("hours:Q", scale=alt.Scale(range=["#FDD9BD", "#B86223"]), legend=None), tooltip=["topic", "label"])
         tt = alt.Chart(tp).mark_text(align="left", dx=4, color=FG).encode(y=yt, x="hours:Q", text="label:N")
         st.altair_chart((tb + tt).properties(height=max(200, 44 * len(tp))), use_container_width=True)
 
