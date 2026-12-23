@@ -168,10 +168,22 @@ today = pd.Timestamp.today().normalize()
 week_start = today - pd.Timedelta(days=today.weekday())
 
 # ---------- helpers ----------
-st.markdown(
-    "<style>[data-testid='stSidebar'] .stButton button{height:3.6rem;border-radius:12px}"
-    "[data-testid='stSidebar'] .stButton button p{font-size:1.2rem;font-weight:700}[data-testid='stMetric']{background:rgba(255,255,255,.75);border-radius:12px;padding:12px 16px;box-shadow:0 1px 4px rgba(46,58,89,.10)}</style>",
-    unsafe_allow_html=True)
+st.markdown("""
+<style>
+[data-testid='stSidebar'] .stButton button {height:3.6rem; border-radius:12px}
+[data-testid='stSidebar'] .stButton button p {font-size:1.2rem; font-weight:700}
+
+/* все метрики одной высоты */
+[data-testid='stMetric'] {
+    background:#FFFFFF; border:1px solid #ECECEC; border-radius:12px;
+    padding:12px 16px; box-shadow:0 2px 8px rgba(0,0,0,.06);
+    min-height:8.5rem; box-sizing:border-box;
+}
+/* плашка с процентом в новой палитре */
+[data-testid='stMetricDelta'] {background:#FDE6D5 !important; color:#474747 !important}
+[data-testid='stMetricDelta'] svg {fill:#474747 !important; color:#474747 !important}
+</style>
+""", unsafe_allow_html=True)
 
 
 def fmt(h):
@@ -179,17 +191,14 @@ def fmt(h):
     return f"{hh}h {mm}m" if hh and mm else (f"{hh}h" if hh else f"{mm}m")
 
 
-try:
-    dark = st.context.theme.type != "light"
-except Exception:
-    dark = st.get_option("theme.base") != "light"
-FG = "#e8ebf5" if dark else "#2c2e33"
-if dark:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#8e8ce8", "#98bdff", "#8a93ab", "#f58a8f", "142,140,232"
-    PALETTE = ["#8e8ce8", "#98bdff", "#5f83c0", "#a9a8f5", "#f58a8f", "#d5dbee", "#8a93ab", "#b8c7f2", "#7da0fa", "#4b5575"]
-else:
-    PRIMARY, SECOND, NEUTRAL, ACCENT, PRGB = "#4b49ac", "#7da0fa", "#a5afc4", "#f3797e", "75,73,172"
-    PALETTE = ["#4b49ac", "#7da0fa", "#2e4a7d", "#7978e9", "#f3797e", "#1f2a44", "#a5afc4", "#b8c7f2", "#98bdff", "#d9deef"]
+FG = "#333333"
+PRIMARY = "#474747"   # тёмно-серый
+SECOND = "#F9B583"    # оранжевый
+ACCENT = "#E8833A"    # насыщенный оранжевый для линий цели
+NEUTRAL = "#D4D4D4"
+PRGB = "249,181,131"  # оранжевый для заливок
+PALETTE = ["#474747", "#F9B583", "#8C8C8C", "#E8833A", "#FDD9BD",
+           "#1F1F1F", "#A8A8A8", "#B86223", "#C4C4C4", "#FBC79F"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -293,7 +302,7 @@ with tab_o:
         tooltip=["date:T", alt.Tooltip(f"{col}:Q", title=ttl, format=".2f"), alt.Tooltip("target:Q", format=".1f")])
     dchart = main + bd.mark_line(color=ACCENT, strokeDash=[5, 3]).encode(y="target:Q")
     st.altair_chart(dchart.properties(height=260), use_container_width=True)
-    st.caption("Line with dots: " + ("daily hours" if col == "hours" else "7-day average") + " · red dashed: daily target")
+    st.caption("Line with dots: " + ("daily hours" if col == "hours" else "7-day average") + " · orange dashed: daily target")
 
     # ---- click filters (selection made on the previous interaction) ----
     def clicked(key, name, field):
@@ -347,11 +356,16 @@ with tab_o:
     names = ["Morning", "Afternoon", "Evening", "Night"]
     peak = max(names, key=lambda n: pod.get(n, 0))
     st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time)")
+    EMOJI = {"Morning": "🌅", "Afternoon": "☀️", "Evening": "🌆", "Night": "🌙"}
     cards = "".join(
-        f'<div style="background:rgba({PRGB},{0.30 if n == peak else 0.15});border-radius:12px;padding:14px 16px">'
-        f'<div style="opacity:.7">{n}</div><div style="font:600 1.5rem monospace">{fmt(pod.get(n, 0))}</div>'
-        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>' for n in names)
-    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>', unsafe_allow_html=True)
+        f'<div style="background:{f"rgba({PRGB},.45)" if n == peak else "#FFFFFF"};'
+        f'border:1px solid #ECECEC;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.06)">'
+        f'<div style="color:#666">{EMOJI[n]} {n}</div>'
+        f'<div style="font:600 1.5rem monospace;color:{FG}">{fmt(pod.get(n, 0))}</div>'
+        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>'
+        for n in names)
+    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>',
+                unsafe_allow_html=True)
 
     # ---- sprint + effort ----
     c1, c2 = st.columns([2, 3])
@@ -546,7 +560,7 @@ with tab_s:
         col.caption(f"{a:%d %b} – {b:%d %b %y}")
 
     st.markdown("**Sprint timeline**")
-    st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · red line: today")
+    st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · orange line: today")
     colors = {M1: PALETTE[0], M2: PALETTE[1], M3: PALETTE[2], M4: PALETTE[3], M5: PALETTE[4], DIP: PALETTE[5],
               ONB: PALETTE[7], BR: NEUTRAL, END: PALETTE[7]}
     order = list(plan["label"])
