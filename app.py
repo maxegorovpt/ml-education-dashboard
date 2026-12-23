@@ -192,13 +192,13 @@ def fmt(h):
 
 
 FG = "#1F3556"        # navy
-PRIMARY = "#1F3556"   # navy
-SECOND = "#4A7A9B"    # steel blue
-ACCENT = "#D94A49"    # red: targets and today
-NEUTRAL = "#D5DEE3"
-PRGB = "74,122,155"   # steel blue for fills
-PALETTE = ["#1F3556", "#4A7A9B", "#AED8DA", "#D94A49", "#7FA9BC",
-           "#14233B", "#C9E5E3", "#E98B87", "#35597A", "#9BB7C6"]
+PRIMARY = "#6F9BB8"   # light steel blue
+SECOND = "#9CC7D4"    # soft teal blue
+ACCENT = "#EC7F7E"    # soft red: targets and today
+NEUTRAL = "#E3EAEE"
+PRGB = "111,155,184"  # fills
+PALETTE = ["#6F9BB8", "#AED8DA", "#F2A3A2", "#9DB8D9", "#CDE8E6",
+           "#5D7FA6", "#F7C6C5", "#86BFC3", "#C3D3E8", "#B5CBD6"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -358,9 +358,9 @@ with tab_o:
     cards = "".join(
         f'<div style="background:{f"rgba({PRGB},.25)" if n == peak else "#FFFFFF"};'
         f'border:1px solid #DCEBEC;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(31,53,86,.08)">'
-        f'<div style="color:{SECOND}">{EMOJI[n]} {n}</div>'
+        f'<div style="color:#4A7A9B">{EMOJI[n]} {n}</div>'
         f'<div style="font:600 1.5rem monospace;color:{FG}">{fmt(pod.get(n, 0))}</div>'
-        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>'
+        f'<div style="color:#4A7A9B;font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>'
         for n in names)
     st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>',
                 unsafe_allow_html=True)
@@ -421,7 +421,7 @@ with tab_o:
         order = list(tp["topic"])
         st.caption(f"Top topic: {order[0]} ({tp.iloc[0]['hours'] / tp['hours'].sum():.0%} of time)")
         yt = alt.Y("topic:N", sort=order, title=None)
-        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("hours:Q", scale=alt.Scale(range=["#AED8DA", "#1F3556"]), legend=None), tooltip=["topic", "label"])
+        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("hours:Q", scale=alt.Scale(range=["#D5ECED", "#5F8FAE"]), legend=None), tooltip=["topic", "label"])
         tt = alt.Chart(tp).mark_text(align="left", dx=4, color=FG).encode(y=yt, x="hours:Q", text="label:N")
         st.altair_chart((tb + tt).properties(height=max(200, 44 * len(tp))), use_container_width=True)
 
