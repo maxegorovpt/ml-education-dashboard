@@ -175,19 +175,13 @@ st.markdown("""
 
 /* все метрики одной высоты */
 [data-testid='stMetric'] {
-    background:#FFFFFF; border:1px solid #ECECEC; border-radius:12px;
+    background:#FFFFFF; border:1px solid #DCEBEC; border-radius:12px;
     padding:12px 16px; box-shadow:0 2px 8px rgba(0,0,0,.06);
     min-height:8.5rem; box-sizing:border-box;
 }
 /* плашка с процентом в новой палитре */
-[data-testid='stMetricDelta'] {background:#FDE6D5 !important; color:#474747 !important}
-[data-testid='stMetricDelta'] svg {fill:#474747 !important; color:#474747 !important}
-[class*='st-key-podbtn'] button {
-    min-height:8rem; justify-content:flex-start; text-align:left; padding:14px 16px;
-    background:#FFFFFF; color:#333333; border:1px solid #ECECEC; border-radius:12px;
-}
-[class*='st-key-podbtn'] button p:nth-of-type(2) {font-size:1.5rem; font-family:monospace}
-[class*='st-key-podbtn'] button[kind='primary'] {background:rgba(249,181,131,.45); border-color:#E8833A}
+[data-testid='stMetricDelta'] {background:#D7ECED !important; color:#1F3556 !important}
+[data-testid='stMetricDelta'] svg {fill:#1F3556 !important; color:#1F3556 !important}
 </style>
 """, unsafe_allow_html=True)
 
@@ -197,14 +191,14 @@ def fmt(h):
     return f"{hh}h {mm}m" if hh and mm else (f"{hh}h" if hh else f"{mm}m")
 
 
-FG = "#333333"
-PRIMARY = "#474747"   # тёмно-серый
-SECOND = "#F9B583"    # оранжевый
-ACCENT = "#E8833A"    # насыщенный оранжевый для линий цели
-NEUTRAL = "#D4D4D4"
-PRGB = "249,181,131"  # оранжевый для заливок
-PALETTE = ["#474747", "#F9B583", "#8C8C8C", "#E8833A", "#FDD9BD",
-           "#1F1F1F", "#A8A8A8", "#B86223", "#C4C4C4", "#FBC79F"]
+FG = "#1F3556"        # navy
+PRIMARY = "#1F3556"   # navy
+SECOND = "#4A7A9B"    # steel blue
+ACCENT = "#D94A49"    # red: targets and today
+NEUTRAL = "#D5DEE3"
+PRGB = "74,122,155"   # steel blue for fills
+PALETTE = ["#1F3556", "#4A7A9B", "#AED8DA", "#D94A49", "#7FA9BC",
+           "#14233B", "#C9E5E3", "#E98B87", "#35597A", "#9BB7C6"]
 DAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HAXIS = alt.Axis(labelExpr="datum.value + 'h'", title=None)
 ROUND = dict(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
@@ -306,7 +300,7 @@ with tab_o:
         tooltip=["date:T", alt.Tooltip(f"{col}:Q", title=ttl, format=".2f"), alt.Tooltip("target:Q", format=".1f")])
     dchart = main + bd.mark_line(color=ACCENT, strokeDash=[5, 3]).encode(y="target:Q")
     st.altair_chart(dchart.properties(height=260), use_container_width=True)
-    st.caption("Line with dots: " + ("daily hours" if col == "hours" else "7-day average") + " · orange dashed: daily target")
+    st.caption("Line with dots: " + ("daily hours" if col == "hours" else "7-day average") + " · red dashed: daily target")
 
     # ---- click filters (selection made on the previous interaction) ----
     def clicked(key, name, field):
@@ -325,26 +319,11 @@ with tab_o:
     if f.empty:
         f = fd
 
-    # time-of-day filter (set by clicking the cards)
-    pod_key = f"pod{rk}"
-    sel_p = st.session_state.get(pod_key, set())
-
-    def by_pod(df):
-        if not sel_p:
-            return df
-        out = df[df["part_of_day"].str.strip().str.title().isin(sel_p)]
-        return df if out.empty else out
-
-    def toggle_pod(name):
-        st.session_state[pod_key] = st.session_state.get(pod_key, set()) ^ {name}
-
-    fp = by_pod(fd)
-
     # ---- weekly stacked by activity ----
     st.subheader(f"Weekly Study Hours vs {fmt(t_week)} Target" if t_week else "Weekly Study Hours")
     st.caption((f"Target met in {on_w} of {n_w} completed weeks ({on_w / n_w:.0%}) · " if n_w else "")
                + f"average {fmt(wkd['hours'].mean())} per week · click a bar to filter the sections below")
-    wk = fp.groupby(["week_label", "activity"], as_index=False)["hours"].sum()
+    wk = fd.groupby(["week_label", "activity"], as_index=False)["hours"].sum()
     wk_tot = wk.groupby("week_label", as_index=False)["hours"].sum()
     wk_tot["label"] = wk_tot["hours"].map(fmt)
     wsel = alt.selection_point(name="wsel", fields=["week_label"])
@@ -361,9 +340,9 @@ with tab_o:
     ev1 = st.altair_chart(layers.add_params(wsel).properties(height=300), use_container_width=True,
                           on_select="rerun", selection_mode="wsel", key=f"wk{rk}")
 
-    if sel_w or sel_s or sel_p:
+    if sel_w or sel_s:
         a, b = st.columns([5, 1])
-        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s) + sorted(sel_p)))
+        a.info("Sections below filtered by: " + ", ".join(sorted(sel_w, key=lambda v: week_order.index(v) if v in week_order else 0) + sorted(sel_s)))
         if b.button("Clear selection"):
             st.session_state["reset"] += 1
             st.rerun()
@@ -374,21 +353,23 @@ with tab_o:
     tot = max(f["hours"].sum(), 1e-9)
     names = ["Morning", "Afternoon", "Evening", "Night"]
     peak = max(names, key=lambda n: pod.get(n, 0))
-    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time) · click a card to filter, click again to remove")
+    st.caption(f"Peak period: {peak} ({pod.get(peak, 0) / tot:.0%} of study time)")
     EMOJI = {"Morning": "🌅", "Afternoon": "☀️", "Evening": "🌆", "Night": "🌙"}
-    for col, n in zip(st.columns(4), names):
-        col.button(
-            f"{EMOJI[n]} {n}\n\n**{fmt(pod.get(n, 0))}**\n\n{pod.get(n, 0) / tot * 100:.0f}% of time",
-            key=f"podbtn_{n}", on_click=toggle_pod, args=(n,), use_container_width=True,
-            type="primary" if n in sel_p else "secondary",
-            disabled=not pod.get(n, 0) and n not in sel_p)
-    f = by_pod(f)
+    cards = "".join(
+        f'<div style="background:{f"rgba({PRGB},.25)" if n == peak else "#FFFFFF"};'
+        f'border:1px solid #DCEBEC;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(31,53,86,.08)">'
+        f'<div style="color:{SECOND}">{EMOJI[n]} {n}</div>'
+        f'<div style="font:600 1.5rem monospace;color:{FG}">{fmt(pod.get(n, 0))}</div>'
+        f'<div style="color:{PRIMARY};font-weight:600">{pod.get(n, 0) / tot * 100:.0f}% of time</div></div>'
+        for n in names)
+    st.markdown(f'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">{cards}</div>',
+                unsafe_allow_html=True)
 
     # ---- sprint + effort ----
     c1, c2 = st.columns([2, 3])
     with c1:
         st.subheader("Study Hours by Sprint")
-        sp = fp.groupby("sprint", as_index=False)["hours"].sum()
+        sp = fd.groupby("sprint", as_index=False)["hours"].sum()
         sp["label"] = sp["hours"].map(fmt)
         best = sp.loc[sp["hours"].idxmax()]
         st.caption(f"Highest output: {best['sprint']} ({best['label']}) · click a bar to filter")
@@ -402,9 +383,9 @@ with tab_o:
                               on_select="rerun", selection_mode="ssel", key=f"sp{rk}")
     with c2:
         st.subheader("Average Effort by Week")
-        ef = fp.groupby("week_label", as_index=False)["effort"].mean().dropna()
+        ef = fd.groupby("week_label", as_index=False)["effort"].mean().dropna()
         top = ef.loc[ef["effort"].idxmax()] if len(ef) else None
-        st.caption(f"Overall average {fp['effort'].mean():.1f} / 10" + (f" · peak in {top['week_label']} ({top['effort']:.1f})" if top is not None else "") + " · click a bar to filter")
+        st.caption(f"Overall average {fd['effort'].mean():.1f} / 10" + (f" · peak in {top['week_label']} ({top['effort']:.1f})" if top is not None else "") + " · click a bar to filter")
         esel = alt.selection_point(name="esel", fields=["week_label"])
         xe = alt.X("week_label:N", sort=week_order, title=None, axis=alt.Axis(labelAngle=0))
         b3 = alt.Chart(ef).mark_bar(color=SECOND, **ROUND).encode(
@@ -440,7 +421,7 @@ with tab_o:
         order = list(tp["topic"])
         st.caption(f"Top topic: {order[0]} ({tp.iloc[0]['hours'] / tp['hours'].sum():.0%} of time)")
         yt = alt.Y("topic:N", sort=order, title=None)
-        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("hours:Q", scale=alt.Scale(range=["#FDD9BD", "#B86223"]), legend=None), tooltip=["topic", "label"])
+        tb = alt.Chart(tp).mark_bar().encode(y=yt, x=alt.X("hours:Q", axis=HAXIS), color=alt.Color("hours:Q", scale=alt.Scale(range=["#AED8DA", "#1F3556"]), legend=None), tooltip=["topic", "label"])
         tt = alt.Chart(tp).mark_text(align="left", dx=4, color=FG).encode(y=yt, x="hours:Q", text="label:N")
         st.altair_chart((tb + tt).properties(height=max(200, 44 * len(tp))), use_container_width=True)
 
@@ -457,7 +438,7 @@ with tab_g:
             h = cell.get((w, i), 0.0)
             total += h
             if h > 0:
-                tds += (f'<td style="background:rgba({PRGB},{0.15 + 0.65 * h / cap:.2f});border-radius:8px;'
+                tds += (f'<td style="background:rgba({PRGB},{0.15 + 0.50 * h / cap:.2f});border-radius:8px;'
                         f'padding:10px 4px;font-weight:600">{fmt(h)}</td>')
             else:
                 tds += '<td style="background:rgba(128,128,128,.12);border-radius:8px;padding:10px 4px;opacity:.6">–</td>'
@@ -576,7 +557,7 @@ with tab_s:
         col.caption(f"{a:%d %b} – {b:%d %b %y}")
 
     st.markdown("**Sprint timeline**")
-    st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · orange line: today")
+    st.caption("Solid bars: completed · outlined: in progress · faded: upcoming · red line: today")
     colors = {M1: PALETTE[0], M2: PALETTE[1], M3: PALETTE[2], M4: PALETTE[3], M5: PALETTE[4], DIP: PALETTE[5],
               ONB: PALETTE[7], BR: NEUTRAL, END: PALETTE[7]}
     order = list(plan["label"])
